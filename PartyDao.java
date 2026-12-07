@@ -13,6 +13,7 @@ public class PartyDao {
     public void addPartyMember(Trainer trainer, PartyPokemon pokemon) throws SQLException {
         DatabaseConnection.inTransaction(conn -> {
             lockTrainer(conn, trainer.getId());
+            checkCaught(conn, pokemon.getPokedexNumber());
 
             // find the next pokemon id and the first open team slot for this trainer
             int nextId = 1;
@@ -83,6 +84,7 @@ public class PartyDao {
                 if (move == null) {
                     continue;
                 }
+                checkLearnable(conn, pokemon.getPokedexNumber(), move.getName());
                 ps.setString(1, move.getName());
                 ps.setInt(2, pokemon.getParentId());
                 ps.setInt(3, pokemon.getId());
@@ -97,6 +99,7 @@ public class PartyDao {
     public void setMove(PartyPokemon pokemon, int slot, Move move) throws SQLException {
         checkMoveSlot(slot);
         DatabaseConnection.inTransaction(conn -> {
+            checkLearnable(conn, pokemon.getPokedexNumber(), move.getName());
             deleteMove(conn, pokemon, slot);
             String sql = "INSERT INTO KNOWS (Move_Name, Parent_ID, Pokemon_ID, Move_Slot) VALUES (?, ?, ?, ?)";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -133,6 +136,76 @@ public class PartyDao {
             }
         }
         pokemon.setSelectedAbilityName(abilityName);
+    }
+
+    //edit nickname, shiny and team slot
+    public void updatePartyMember(PartyPokemon pokemon) throws SQLException
+    {
+        String sql = "UPDATE PARTYPOKEMON SET Nickname = ?, Is_Shiny = ?, Team_Slot = ? WHERE Parent_Trainer_ID = ? AND Party_Pokemon_ID = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+            PreparedStatement ps = conn.prepareStatement(sql))
+        {
+            ps.setString(1, pokemon.getNickname());
+            ps.setBoolean(2, pokemon.getIsShiny());
+            ps.setInt(3, pokemon.getTeamSlot());
+            ps.setInt(4, pokemon.getParentId());
+            ps.setInt(5, pokemon.getId());
+            if (ps.executeUpdate() == 0)
+            {
+                throw new SQLException("That party pokemon doesn't exist");
+            }
+        }
+    }
+
+    //take it out of the party, its moves in KNOWS cascade
+    public void removePartyMember(PartyPokemon pokemon) throws SQLException
+    {
+        String sql = "DELETE FROM PARTYPOKEMON WHERE Parent_Trainer_ID = ? AND Party_Pokemon_ID = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+            PreparedStatement ps = conn.prepareStatement(sql))
+        {
+            ps.setInt(1, pokemon.getParentId());
+            ps.setInt(2, pokemon.getId());
+            if (ps.executeUpdate() == 0)
+            {
+                throw new SQLException("That party pokemon doesn't exist");
+            }
+        }
+    }
+
+    //has to be caught before it can go in the party
+    private void checkCaught(Connection conn, int pokedexNumber) throws SQLException
+    {
+        String sql = "SELECT Is_Caught FROM POKEDEX_ENTRY WHERE Pokedex_Number = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql))
+        {
+            ps.setInt(1, pokedexNumber);
+            try (ResultSet rs = ps.executeQuery())
+            {
+                if (!rs.next() || !rs.getBoolean("Is_Caught"))
+                {
+                    throw new SQLException("Pokemon #" + pokedexNumber + " hasn't been caught");
+                }
+            }
+        }
+    }
+
+    //KNOWS only has a fk to MOVE so check CAN_LEARN here
+    private void checkLearnable(Connection conn, int pokedexNumber, String moveName) throws SQLException
+    {
+        String sql = "SELECT * FROM CAN_LEARN WHERE Pokedex_Number = ? AND Move_Name = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql))
+        {
+            ps.setInt(1, pokedexNumber);
+            ps.setString(2, moveName);
+            try (ResultSet rs = ps.executeQuery())
+            {
+                if (!rs.next())
+                {
+                    throw new SQLException("Pokemon #" + pokedexNumber + " can't learn " + moveName);
+                }
+            }
+        }
     }
 
     private void deleteMove(Connection conn, PartyPokemon pokemon, int slot) throws SQLException {
