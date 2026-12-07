@@ -2,6 +2,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 
 public class PartyDao {
 
@@ -147,5 +149,84 @@ public class PartyDao {
         if (slot < 1 || slot > 4) {
             throw new IllegalArgumentException("Move slot must be 1-4, got " + slot);
         }
+    }
+
+    public List<PartyPokemon> getParty(int trainerId) throws SQLException {
+        String sql = "SELECT Parent_Trainer_ID, Party_Pokemon_ID, PDex_Num, Is_Shiny, Team_Slot, "
+                   + "Nickname, Selected_Ability_Name "
+                   + "FROM PARTYPOKEMON WHERE Parent_Trainer_ID = ? ORDER BY Team_Slot";
+        List<PartyPokemon> party = new ArrayList<>();
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, trainerId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        PartyPokemon p = new PartyPokemon();
+                        p.setParentId(rs.getInt("Parent_Trainer_ID"));
+                        p.setId(rs.getInt("Party_Pokemon_ID"));
+                        p.setPokedexNumber(rs.getInt("PDex_Num"));
+                        p.setIsShiny(rs.getBoolean("Is_Shiny"));
+                        p.setTeamSlot(rs.getInt("Team_Slot"));
+                        p.setNickname(rs.getString("Nickname"));
+                        p.setSelectedAbilityName(rs.getString("Selected_Ability_Name"));
+                        party.add(p);
+                    }
+                }
+            }
+            for (PartyPokemon p : party) {
+                loadKnownMoves(conn, p);
+            }
+        }
+        return party;
+    }
+
+    // Fills the pokemon's move slots with full move details
+    private void loadKnownMoves(Connection conn, PartyPokemon pokemon) throws SQLException {
+        String sql = "SELECT K.Move_Slot, M.Move_Name, M.Move_Description, M.Move_Type, M.Power, M.Accuracy "
+                   + "FROM KNOWS AS K, MOVE AS M "
+                   + "WHERE K.Move_Name = M.Move_Name AND K.Parent_ID = ? AND K.Pokemon_ID = ? "
+                   + "ORDER BY K.Move_Slot";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, pokemon.getParentId());
+            ps.setInt(2, pokemon.getId());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    pokemon.setMove(rs.getInt("Move_Slot"), mapMove(rs));
+                }
+            }
+        }
+    }
+
+    // Moves this pokemon's species can learn that it doesn't already know
+    public List<Move> getStillLearnableMoves(PartyPokemon pokemon) throws SQLException {
+        String sql = "SELECT M.Move_Name, M.Move_Description, M.Move_Type, M.Power, M.Accuracy "
+                   + "FROM CAN_LEARN AS C, MOVE AS M "
+                   + "WHERE C.Move_Name = M.Move_Name AND C.Pokedex_Number = ? "
+                   + "AND M.Move_Name NOT IN "
+                   + "(SELECT Move_Name FROM KNOWS WHERE Parent_ID = ? AND Pokemon_ID = ?) "
+                   + "ORDER BY M.Move_Name";
+        List<Move> moves = new ArrayList<>();
+        try (Connection conn = DatabaseConnection.getConnection();
+            PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, pokemon.getPokedexNumber());
+            ps.setInt(2, pokemon.getParentId());
+            ps.setInt(3, pokemon.getId());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    moves.add(mapMove(rs));
+                }
+            }
+        }
+        return moves;
+    }
+
+    private Move mapMove(ResultSet rs) throws SQLException {
+        Move m = new Move();
+        m.setName(rs.getString("Move_Name"));
+        m.setDescription(rs.getString("Move_Description"));
+        m.setType(rs.getString("Move_Type"));
+        m.setPower(rs.getObject("Power", Integer.class));
+        m.setAccuracy(rs.getObject("Accuracy", Integer.class));
+        return m;
     }
 }
