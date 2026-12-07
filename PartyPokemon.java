@@ -2,7 +2,7 @@ public class PartyPokemon {
     private int id;
     private int parent_id;
     private int pokedex_number;
-    private int is_shiny;
+    private boolean is_shiny;
     private int team_slot;
     private String nickname;
     private String selected_ability_name;
@@ -20,9 +20,9 @@ public class PartyPokemon {
 
     public void setPokedexNumber(int pokedex_number) {this.pokedex_number = pokedex_number;}
 
-    public int getIsShiny() {return is_shiny;}
+    public boolean getIsShiny() {return is_shiny;}
 
-    public void setIsShiny(int is_shiny) {this.is_shiny = is_shiny;}
+    public void setIsShiny(boolean is_shiny) {this.is_shiny = is_shiny;}
 
     public int getTeamSlot() {return team_slot;}
 

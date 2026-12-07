@@ -1,6 +1,6 @@
 public class Ability {
-    String name;
-    String description;
+    private String name;
+    private String description;
 
     public String getName() {return name;}
 
