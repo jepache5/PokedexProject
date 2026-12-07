@@ -1,0 +1,5 @@
+# Copy this file to db.properties and fill in your own MySQL login.
+# db.properties is gitignored, so your password stays local.
+db.url=jdbc:mysql://localhost:3306/PokeTracker?characterEncoding=UTF-8
+db.user=root
+db.password=your_password_here

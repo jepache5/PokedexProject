@@ -7,11 +7,7 @@ public class Trainer {
         this.name = name;
     }
 
-    public int getId() {
-        return id;
-    }
+    public int getId() {return id;}
 
-    public String getName() {
-        return name;
-    }
+    public String getName() {return name;}
 }

@@ -1,3 +1,232 @@
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+
 public class PartyDao {
-    // put in our queries for the party table like adding to party and updating party pokemon
+
+    private static final int MAX_PARTY_SIZE = 6;
+
+    // Adds the pokemon to the first open team slot in the trainer's party along with its moves.
+    public void addPartyMember(Trainer trainer, PartyPokemon pokemon) throws SQLException {
+        DatabaseConnection.inTransaction(conn -> {
+            lockTrainer(conn, trainer.getId());
+
+            // find the next pokemon id and the first open team slot for this trainer
+            int nextId = 1;
+            boolean[] slotTaken = new boolean[MAX_PARTY_SIZE + 1];
+            String partySql = "SELECT Party_Pokemon_ID, Team_Slot FROM PARTYPOKEMON WHERE Parent_Trainer_ID = ?";
+            try (PreparedStatement ps = conn.prepareStatement(partySql)) {
+                ps.setInt(1, trainer.getId());
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        nextId = Math.max(nextId, rs.getInt("Party_Pokemon_ID") + 1);
+                        slotTaken[rs.getInt("Team_Slot")] = true;
+                    }
+                }
+            }
+
+            int openSlot = -1;
+            for (int slot = 1; slot <= MAX_PARTY_SIZE; slot++) {
+                if (!slotTaken[slot]) {
+                    openSlot = slot;
+                    break;
+                }
+            }
+            if (openSlot == -1) {
+                throw new SQLException("Trainer " + trainer.getId() + "'s party is already full");
+            }
+
+            pokemon.setParentId(trainer.getId());
+            pokemon.setId(nextId);
+            pokemon.setTeamSlot(openSlot);
+
+            String insertSql = "INSERT INTO PARTYPOKEMON (Parent_Trainer_ID, Party_Pokemon_ID, PDex_Num, Is_Shiny, "
+                    + "Team_Slot, Nickname, Selected_Ability_Name) VALUES (?, ?, ?, ?, ?, ?, ?)";
+            try (PreparedStatement ps = conn.prepareStatement(insertSql)) {
+                ps.setInt(1, pokemon.getParentId());
+                ps.setInt(2, pokemon.getId());
+                ps.setInt(3, pokemon.getPokedexNumber());
+                ps.setInt(4, pokemon.getIsShiny());
+                ps.setInt(5, pokemon.getTeamSlot());
+                ps.setString(6, pokemon.getNickname());
+                ps.setString(7, pokemon.getSelectedAbilityName());
+                ps.executeUpdate();
+            }
+
+            insertMoves(conn, pokemon);
+            return null;
+        });
+    }
+
+    // Locks the trainer's row until the transaction ends so two adds for the same trainer can't pick the same id or team slot. Also checks that the trainer exists
+    private void lockTrainer(Connection conn, int trainerId) throws SQLException {
+        String sql = "SELECT Trainer_ID FROM TRAINER WHERE Trainer_ID = ? FOR UPDATE";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, trainerId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new SQLException("No trainer with id " + trainerId);
+                }
+            }
+        }
+    }
+
+    // Writes each non-empty move slot to the KNOWS table.
+    private void insertMoves(Connection conn, PartyPokemon pokemon) throws SQLException {
+        String sql = "INSERT INTO KNOWS (Move_Name, Parent_ID, Pokemon_ID, Move_Slot) VALUES (?, ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int slot = 1; slot <= 4; slot++) {
+                Move move = pokemon.getMove(slot);
+                if (move == null) {
+                    continue;
+                }
+                ps.setString(1, move.getName());
+                ps.setInt(2, pokemon.getParentId());
+                ps.setInt(3, pokemon.getId());
+                ps.setInt(4, slot);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    // Puts the move in the given slot (1-4), replacing whatever was there. Fails if the pokemon already knows this move in a different slot
+    public void setMove(PartyPokemon pokemon, int slot, Move move) throws SQLException {
+        checkMoveSlot(slot);
+        DatabaseConnection.inTransaction(conn -> {
+            deleteMove(conn, pokemon, slot);
+            String sql = "INSERT INTO KNOWS (Move_Name, Parent_ID, Pokemon_ID, Move_Slot) VALUES (?, ?, ?, ?)";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, move.getName());
+                ps.setInt(2, pokemon.getParentId());
+                ps.setInt(3, pokemon.getId());
+                ps.setInt(4, slot);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+        pokemon.setMove(slot, move);
+    }
+
+    // Empties the given move slot (1-4). Does nothing if the slot is already empty
+    public void removeMove(PartyPokemon pokemon, int slot) throws SQLException {
+        checkMoveSlot(slot);
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            deleteMove(conn, pokemon, slot);
+        }
+        pokemon.setMove(slot, null);
+    }
+
+    // Changes the pokemon's ability. The database rejects abilities its species can't have
+    public void changeAbility(PartyPokemon pokemon, String abilityName) throws SQLException {
+        String sql = "UPDATE PARTYPOKEMON SET Selected_Ability_Name = ? WHERE Parent_Trainer_ID = ? AND Party_Pokemon_ID = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+            PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, abilityName);
+            ps.setInt(2, pokemon.getParentId());
+            ps.setInt(3, pokemon.getId());
+            if (ps.executeUpdate() == 0) {
+                throw new SQLException("Party pokemon " + pokemon.getId() + " of trainer " + pokemon.getParentId() + " is not saved");
+            }
+        }
+        pokemon.setSelectedAbilityName(abilityName);
+    }
+
+    private void deleteMove(Connection conn, PartyPokemon pokemon, int slot) throws SQLException {
+        String sql = "DELETE FROM KNOWS WHERE Parent_ID = ? AND Pokemon_ID = ? AND Move_Slot = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, pokemon.getParentId());
+            ps.setInt(2, pokemon.getId());
+            ps.setInt(3, slot);
+            ps.executeUpdate();
+        }
+    }
+
+    private void checkMoveSlot(int slot) {
+        if (slot < 1 || slot > 4) {
+            throw new IllegalArgumentException("Move slot must be 1-4, got " + slot);
+        }
+    }
+
+    public List<PartyPokemon> getParty(int trainerId) throws SQLException {
+        String sql = "SELECT Parent_Trainer_ID, Party_Pokemon_ID, PDex_Num, Is_Shiny, Team_Slot, "
+                   + "Nickname, Selected_Ability_Name "
+                   + "FROM PARTYPOKEMON WHERE Parent_Trainer_ID = ? ORDER BY Team_Slot";
+        List<PartyPokemon> party = new ArrayList<>();
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, trainerId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        PartyPokemon p = new PartyPokemon();
+                        p.setParentId(rs.getInt("Parent_Trainer_ID"));
+                        p.setId(rs.getInt("Party_Pokemon_ID"));
+                        p.setPokedexNumber(rs.getInt("PDex_Num"));
+                        p.setIsShiny(rs.getBoolean("Is_Shiny"));
+                        p.setTeamSlot(rs.getInt("Team_Slot"));
+                        p.setNickname(rs.getString("Nickname"));
+                        p.setSelectedAbilityName(rs.getString("Selected_Ability_Name"));
+                        party.add(p);
+                    }
+                }
+            }
+            for (PartyPokemon p : party) {
+                loadKnownMoves(conn, p);
+            }
+        }
+        return party;
+    }
+
+    // Fills the pokemon's move slots with full move details
+    private void loadKnownMoves(Connection conn, PartyPokemon pokemon) throws SQLException {
+        String sql = "SELECT K.Move_Slot, M.Move_Name, M.Move_Description, M.Move_Type, M.Power, M.Accuracy "
+                   + "FROM KNOWS AS K, MOVE AS M "
+                   + "WHERE K.Move_Name = M.Move_Name AND K.Parent_ID = ? AND K.Pokemon_ID = ? "
+                   + "ORDER BY K.Move_Slot";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, pokemon.getParentId());
+            ps.setInt(2, pokemon.getId());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    pokemon.setMove(rs.getInt("Move_Slot"), mapMove(rs));
+                }
+            }
+        }
+    }
+
+    // Moves this pokemon's species can learn that it doesn't already know
+    public List<Move> getStillLearnableMoves(PartyPokemon pokemon) throws SQLException {
+        String sql = "SELECT M.Move_Name, M.Move_Description, M.Move_Type, M.Power, M.Accuracy "
+                   + "FROM CAN_LEARN AS C, MOVE AS M "
+                   + "WHERE C.Move_Name = M.Move_Name AND C.Pokedex_Number = ? "
+                   + "AND M.Move_Name NOT IN "
+                   + "(SELECT Move_Name FROM KNOWS WHERE Parent_ID = ? AND Pokemon_ID = ?) "
+                   + "ORDER BY M.Move_Name";
+        List<Move> moves = new ArrayList<>();
+        try (Connection conn = DatabaseConnection.getConnection();
+            PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, pokemon.getPokedexNumber());
+            ps.setInt(2, pokemon.getParentId());
+            ps.setInt(3, pokemon.getId());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    moves.add(mapMove(rs));
+                }
+            }
+        }
+        return moves;
+    }
+
+    private Move mapMove(ResultSet rs) throws SQLException {
+        Move m = new Move();
+        m.setName(rs.getString("Move_Name"));
+        m.setDescription(rs.getString("Move_Description"));
+        m.setType(rs.getString("Move_Type"));
+        m.setPower(rs.getObject("Power", Integer.class));
+        m.setAccuracy(rs.getObject("Accuracy", Integer.class));
+        return m;
+    }
 }

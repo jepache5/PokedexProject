@@ -22,4 +22,23 @@ public class DatabaseConnection {
                 props.getProperty("db.user"),
                 props.getProperty("db.password"));
     }
+
+    //for transactions so we can do party adds and admin functions
+    public static <T> T inTransaction(SqlWork<T> work) throws SQLException {
+        try (Connection conn = getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                T result = work.run(conn);
+                conn.commit();
+                return result;
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
+            }
+        }
+    }
 }

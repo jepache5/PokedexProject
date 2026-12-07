@@ -23,6 +23,10 @@ public class PokedexDAO {
                 e.setShinySprite(rs.getBytes("Shiny_Sprite"));
                 e.setSeen(rs.getBoolean("Is_Seen"));
                 e.setCaught(rs.getBoolean("Is_Caught"));
+                e.setDescription(rs.getString("Description"));
+                e.setHeight(rs.getString("Height"));
+                e.setWeight(rs.getInt("Weight"));
+                e.setTypes(getTypes(rs.getInt("Pokedex_Number")));
                 return e;
             }
         }
@@ -45,8 +49,8 @@ public class PokedexDAO {
                 e.setSeen(rs.getBoolean("Is_Seen"));
                 e.setCaught(rs.getBoolean("Is_Caught"));
                 e.setDescription(rs.getString("Description"));
-                e.setHeight(rs.getDouble("Height"));
-                e.setWeight(rs.getDouble("Weight"));
+                e.setHeight(rs.getString("Height"));
+                e.setWeight(rs.getInt("Weight"));
                 e.setTypes(getTypes(rs.getInt("Pokedex_Number")));
                 return e;
             }
@@ -69,32 +73,40 @@ public class PokedexDAO {
         return types;
     }
 
-    public List<String> getPossibleAbilities(int number) throws SQLException {
+    public List<Ability> getPossibleAbilities(int number) throws SQLException {
         // Returned in alphabetical order
         String sql = "SELECT Ability_Name FROM CAN_HAVE WHERE Pokedex_Number = ? ORDER BY Ability_Name";
-        List<String> abilities = new ArrayList<>();
+        List<Ability> abilities = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getConnection();
             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, number);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    abilities.add(rs.getString("Ability_Name"));
+                    Ability ability = new Ability();
+                    ability.setName(rs.getString("Ability_Name"));
+                    abilities.add(ability);
                 }
             }
         }
         return abilities;
     }
 
-    public List<String> getPossibleMoves(int number) throws SQLException {
+    public List<Move> getPossibleMoves(int number) throws SQLException {
         // Returned in alphabetical order
-        String sql = "SELECT Move_Name FROM CAN_LEARN WHERE Pokedex_Number = ? ORDER BY Move_Name";
-        List<String> moves = new ArrayList<>();
+        String sql = "SELECT Move_Name, Move_Description, Move_Type, Power, Accuracy FROM CAN_LEARN WHERE Pokedex_Number = ? ORDER BY Move_Name";
+        List<Move> moves = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getConnection();
             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, number);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    moves.add(rs.getString("Move_Name"));
+                    Move move = new Move();
+                    move.setName(rs.getString("Move_Name"));
+                    move.setDescription(rs.getString("Move_Description"));
+                    move.setType(rs.getString("Move_Type"));
+                    move.setPower(rs.getObject("Power", Integer.class));
+                    move.setAccuracy(rs.getObject("Accuracy", Integer.class));
+                    moves.add(move);
                 }
             }
         }
