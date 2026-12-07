@@ -49,7 +49,7 @@ public class PartyDao {
                 ps.setInt(1, pokemon.getParentId());
                 ps.setInt(2, pokemon.getId());
                 ps.setInt(3, pokemon.getPokedexNumber());
-                ps.setInt(4, pokemon.getIsShiny());
+                ps.setBoolean(4, pokemon.getIsShiny());
                 ps.setInt(5, pokemon.getTeamSlot());
                 ps.setString(6, pokemon.getNickname());
                 ps.setString(7, pokemon.getSelectedAbilityName());

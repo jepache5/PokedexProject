@@ -1,5 +1,6 @@
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Scanner;
 
 public class Main {
@@ -205,17 +206,277 @@ public class Main {
                     break;
 
                 case 2:
-                    System.out.println("Adding Pokémon to party...");
-                    break;
+                    System.out.print("Enter Trainer ID: ");
+                    int addTrainerId = input.nextInt();
 
+                    System.out.print("Enter Pokédex number: ");
+                    int pokedexNumber = input.nextInt();
+
+                    input.nextLine(); // Clear leftover newline
+
+                    TrainerDAO trainerDAO = new TrainerDAO();
+                    PokedexDAO pokedexDAO = new PokedexDAO();
+                    PartyDao addPartyDao = new PartyDao();
+
+                    try {
+                        Trainer trainer = trainerDAO.getTrainer(addTrainerId);
+                        PokedexEntry entry = pokedexDAO.findByNumber(pokedexNumber);
+
+                        if (trainer == null) {
+                            System.out.println("Trainer not found.");
+                            break;
+                        }
+
+                        if (entry == null) {
+                            System.out.println("Pokémon not found.");
+                            break;
+                        }
+
+                        System.out.print("Enter nickname: ");
+                        String nickname = input.nextLine();
+
+                        if (nickname.isBlank()) {
+                            nickname = entry.getName();
+                        }
+
+                        System.out.print("Is the Pokémon shiny? (y/n): ");
+                        boolean isShiny = input.nextLine().equalsIgnoreCase("y");
+
+                        List<Ability> abilities =
+                                pokedexDAO.getPossibleAbilities(pokedexNumber);
+
+                        if (abilities.isEmpty()) {
+                            System.out.println("No available abilities.");
+                            break;
+                        }
+
+                        System.out.println("Available Abilities:");
+
+                        for (int i = 0; i < abilities.size(); i++) {
+                            System.out.println((i + 1) + ". "
+                                    + abilities.get(i).getName());
+                        }
+
+                        System.out.print("Select an ability: ");
+                        int abilityChoice = input.nextInt();
+
+                        if (abilityChoice < 1 || abilityChoice > abilities.size()) {
+                            System.out.println("Invalid ability selection.");
+                            break;
+                        }
+
+                        PartyPokemon pokemon = new PartyPokemon();
+
+                        pokemon.setPokedexNumber(pokedexNumber);
+                        pokemon.setNickname(nickname);
+                        pokemon.setIsShiny(isShiny);
+                        pokemon.setSelectedAbilityName(
+                                abilities.get(abilityChoice - 1).getName());
+
+                        addPartyDao.addPartyMember(trainer, pokemon);
+
+                        System.out.println(nickname + " added to party successfully!");
+
+                    } catch (SQLException e) {
+                        System.out.println("Database error: " + e.getMessage());
+                    }
+
+                    break;
                 case 3:
-                    System.out.println("Changing Pokémon ability...");
-                    break;
+                    System.out.print("Enter Trainer ID: ");
+                    int abilityTrainerId = input.nextInt();
 
+                    PartyDao abilityPartyDao = new PartyDao();
+                    pokedexDAO = new PokedexDAO();
+
+                    try {
+                        List<PartyPokemon> party =
+                                abilityPartyDao.getParty(abilityTrainerId);
+
+                        if (party.isEmpty()) {
+                            System.out.println("No Pokémon currently in this trainer's party.");
+                            break;
+                        }
+
+                        for (PartyPokemon pokemon : party) {
+                            System.out.println("Team Slot: " + pokemon.getTeamSlot());
+                            System.out.println("Nickname: " + pokemon.getNickname());
+                            System.out.println("Current Ability: "
+                                    + pokemon.getSelectedAbilityName());
+                            System.out.println("--------------------");
+                        }
+
+                        System.out.print("Select a team slot: ");
+                        int selectedSlot = input.nextInt();
+
+                        PartyPokemon selectedPokemon = null;
+
+                        for (PartyPokemon pokemon : party) {
+                            if (pokemon.getTeamSlot() == selectedSlot) {
+                                selectedPokemon = pokemon;
+                                break;
+                            }
+                        }
+
+                        if (selectedPokemon == null) {
+                            System.out.println("Invalid team slot.");
+                            break;
+                        }
+
+                        List<Ability> abilities = pokedexDAO.getPossibleAbilities(
+                                selectedPokemon.getPokedexNumber());
+
+                        if (abilities.isEmpty()) {
+                            System.out.println("No available abilities.");
+                            break;
+                        }
+
+                        System.out.println("Available Abilities:");
+
+                        for (int i = 0; i < abilities.size(); i++) {
+                            System.out.println((i + 1) + ". "
+                                    + abilities.get(i).getName());
+                        }
+
+                        System.out.print("Select a new ability: ");
+                        int abilityChoice = input.nextInt();
+
+                        if (abilityChoice < 1 || abilityChoice > abilities.size()) {
+                            System.out.println("Invalid ability selection.");
+                            break;
+                        }
+
+                        String abilityName =
+                                abilities.get(abilityChoice - 1).getName();
+
+                        abilityPartyDao.changeAbility(selectedPokemon, abilityName);
+
+                        System.out.println("Ability changed to "
+                                + abilityName + " successfully!");
+
+                    } catch (SQLException e) {
+                        System.out.println("Database error: " + e.getMessage());
+                    }
+
+                    break;
                 case 4:
-                    System.out.println("Managing Pokémon moves...");
-                    break;
+                    System.out.print("Enter Trainer ID: ");
+                    int moveTrainerId = input.nextInt();
 
+                    PartyDao movePartyDao = new PartyDao();
+
+                    try {
+                        List<PartyPokemon> party =
+                                movePartyDao.getParty(moveTrainerId);
+
+                        if (party.isEmpty()) {
+                            System.out.println("No Pokémon currently in this trainer's party.");
+                            break;
+                        }
+
+                        for (PartyPokemon pokemon : party) {
+                            System.out.println("Team Slot: " + pokemon.getTeamSlot());
+                            System.out.println("Nickname: " + pokemon.getNickname());
+                            System.out.println("--------------------");
+                        }
+
+                        System.out.print("Select a team slot: ");
+                        int selectedSlot = input.nextInt();
+
+                        PartyPokemon selectedPokemon = null;
+
+                        for (PartyPokemon pokemon : party) {
+                            if (pokemon.getTeamSlot() == selectedSlot) {
+                                selectedPokemon = pokemon;
+                                break;
+                            }
+                        }
+
+                        if (selectedPokemon == null) {
+                            System.out.println("Invalid team slot.");
+                            break;
+                        }
+
+                        System.out.println("Current Moves:");
+
+                        for (int slot = 1; slot <= 4; slot++) {
+                            Move move = selectedPokemon.getMove(slot);
+
+                            if (move == null) {
+                                System.out.println(slot + ". Empty");
+                            } else {
+                                System.out.println(slot + ". " + move.getName());
+                            }
+                        }
+
+                        System.out.println("1. Add or Replace Move");
+                        System.out.println("2. Remove Move");
+                        System.out.println("3. Cancel");
+
+                        System.out.print("Enter your choice: ");
+                        int moveAction = input.nextInt();
+
+                        if (moveAction == 3) {
+                            break;
+                        }
+
+                        if (moveAction != 1 && moveAction != 2) {
+                            System.out.println("Invalid option.");
+                            break;
+                        }
+
+                        System.out.print("Select a move slot (1-4): ");
+                        int moveSlot = input.nextInt();
+
+                        if (moveSlot < 1 || moveSlot > 4) {
+                            System.out.println("Invalid move slot.");
+                            break;
+                        }
+
+                        if (moveAction == 1) {
+                            List<Move> learnableMoves =
+                                    movePartyDao.getStillLearnableMoves(selectedPokemon);
+
+                            if (learnableMoves.isEmpty()) {
+                                System.out.println("No available moves.");
+                                break;
+                            }
+
+                            System.out.println("Available Moves:");
+
+                            for (int i = 0; i < learnableMoves.size(); i++) {
+                                System.out.println((i + 1) + ". "
+                                        + learnableMoves.get(i).getName());
+                            }
+
+                            System.out.print("Select a move: ");
+                            int moveChoice = input.nextInt();
+
+                            if (moveChoice < 1 || moveChoice > learnableMoves.size()) {
+                                System.out.println("Invalid move selection.");
+                                break;
+                            }
+
+                            Move selectedMove = learnableMoves.get(moveChoice - 1);
+
+                            movePartyDao.setMove(
+                                    selectedPokemon, moveSlot, selectedMove);
+
+                            System.out.println(selectedMove.getName()
+                                    + " assigned to move slot "
+                                    + moveSlot + " successfully!");
+
+                        } else if (moveAction == 2) {
+                            movePartyDao.removeMove(selectedPokemon, moveSlot);
+
+                            System.out.println("Move removed successfully!");
+                        }
+
+                    } catch (SQLException e) {
+                        System.out.println("Database error: " + e.getMessage());
+                    }
+
+                    break;
                 case 5:
                     System.out.println("Returning to main menu...");
                     break;
