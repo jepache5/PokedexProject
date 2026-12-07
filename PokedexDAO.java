@@ -23,6 +23,10 @@ public class PokedexDAO {
                 e.setShinySprite(rs.getBytes("Shiny_Sprite"));
                 e.setSeen(rs.getBoolean("Is_Seen"));
                 e.setCaught(rs.getBoolean("Is_Caught"));
+                e.setDescription(rs.getString("Description"));
+                e.setHeight(rs.getString("Height"));
+                e.setWeight(rs.getInt("Weight"));
+                e.setTypes(getTypes(rs.getInt("Pokedex_Number")));
                 return e;
             }
         }
@@ -45,8 +49,8 @@ public class PokedexDAO {
                 e.setSeen(rs.getBoolean("Is_Seen"));
                 e.setCaught(rs.getBoolean("Is_Caught"));
                 e.setDescription(rs.getString("Description"));
-                e.setHeight(rs.getDouble("Height"));
-                e.setWeight(rs.getDouble("Weight"));
+                e.setHeight(rs.getString("Height"));
+                e.setWeight(rs.getInt("Weight"));
                 e.setTypes(getTypes(rs.getInt("Pokedex_Number")));
                 return e;
             }
