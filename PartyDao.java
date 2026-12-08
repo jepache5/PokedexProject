@@ -127,14 +127,64 @@ public class PartyDao {
         pokemon.setMove(slot, move);
     }
 
-    // Empties the given move slot (1-4). Does nothing if the slot is already empty
     public void removeMove(PartyPokemon pokemon, int slot) throws SQLException {
-        checkMoveSlot(slot);
-        try (Connection conn = DatabaseConnection.getConnection()) {
-            deleteMove(conn, pokemon, slot);
+    checkMoveSlot(slot);
+    DatabaseConnection.inTransaction(conn -> {
+        // Lock this party member while checking and removing moves.
+        String lockSql =
+                "SELECT Party_Pokemon_ID FROM PARTYPOKEMON "
+              + "WHERE Parent_Trainer_ID = ? AND Party_Pokemon_ID = ? "
+              + "FOR UPDATE";
+
+        try (PreparedStatement ps = conn.prepareStatement(lockSql)) {
+            ps.setInt(1, pokemon.getParentId());
+            ps.setInt(2, pokemon.getId());
+
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new SQLException(
+                            "This Pokémon is no longer in the party.");
+                }
+            }
         }
-        pokemon.setMove(slot, null);
-    }
+
+        int moveCount = 0;
+        boolean selectedSlotOccupied = false;
+
+        String movesSql =
+                "SELECT Move_Slot FROM KNOWS "
+              + "WHERE Parent_ID = ? AND Pokemon_ID = ? "
+              + "FOR UPDATE";
+
+        try (PreparedStatement ps = conn.prepareStatement(movesSql)) {
+            ps.setInt(1, pokemon.getParentId());
+            ps.setInt(2, pokemon.getId());
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    moveCount++;
+
+                    if (rs.getInt("Move_Slot") == slot) {
+                        selectedSlotOccupied = true;
+                    }
+                }
+            }
+        }
+        if (!selectedSlotOccupied) {
+            return null;
+        }
+
+        if (moveCount <= 1) {
+            throw new SQLException(
+                    "A party Pokémon must keep at least one move. "
+                  + "Replace this move instead.");
+        }
+
+        deleteMove(conn, pokemon, slot);
+        return null;
+    });
+    pokemon.setMove(slot, null);
+}
 
     // Changes the pokemon's ability. The database rejects abilities its species can't have
     public void changeAbility(PartyPokemon pokemon, String abilityName) throws SQLException {
