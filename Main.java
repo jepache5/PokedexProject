@@ -307,15 +307,52 @@ public class Main {
 
                         PartyPokemon pokemon = new PartyPokemon();
 
-                        pokemon.setPokedexNumber(pokedexNumber);
-                        pokemon.setNickname(nickname);
-                        pokemon.setIsShiny(isShiny);
-                        pokemon.setSelectedAbilityName(
-                                abilities.get(abilityChoice - 1).getName());
+pokemon.setPokedexNumber(pokedexNumber);
+pokemon.setNickname(nickname);
+pokemon.setIsShiny(isShiny);
+pokemon.setSelectedAbilityName(
+        abilities.get(abilityChoice - 1).getName());
 
-                        addPartyDao.addPartyMember(trainer, pokemon);
+List<Move> availableMoves = new java.util.ArrayList<>(
+        pokedexDAO.getPossibleMoves(pokedexNumber));
 
-                        System.out.println(nickname + " added to party successfully!");
+if (availableMoves.isEmpty()) {
+    System.out.println(
+            "This Pokémon has no configured moves. "
+            + "Make sure the full seed data is loaded.");
+    break;
+}
+
+input.nextLine();
+
+ConsoleInput prompts = new ConsoleInput(input);
+
+int moveCount = prompts.integer(
+        "How many moves should this Pokémon know? ",
+        1,
+        Math.min(4, availableMoves.size()));
+
+for (int slot = 1; slot <= moveCount; slot++) {
+    System.out.println("\nAvailable moves:");
+
+    for (int i = 0; i < availableMoves.size(); i++) {
+        System.out.println(
+                (i + 1) + ". " + availableMoves.get(i).getName());
+    }
+
+    int moveChoice = prompts.integer(
+            "Select a move for slot " + slot + ": ",
+            1,
+            availableMoves.size());
+    
+    Move selectedMove = availableMoves.remove(moveChoice - 1);
+
+    pokemon.setMove(slot, selectedMove);
+}
+
+addPartyDao.addPartyMember(trainer, pokemon);
+
+System.out.println(nickname + " added to party successfully!");
 
                     } catch (SQLException e) {
                         System.out.println("Database error: " + e.getMessage());
