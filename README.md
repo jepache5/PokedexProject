@@ -2,45 +2,52 @@ POKEDEX PROJECT
 
 This repository is for the group Pokedex Project. 
 
-    //create_tables.sql
-This is Liam's SQL script that sets up the database. As written, there were a few syntax errors. I polished it up a bit to ensure that everything compiled without error. 
-- creates 9 tables
-- Run this script first in the terminal when setting up the project. It creates the structure, but doesn't populate anything.
+A Java command-line application for searching the original 151 Pokémon, tracking seen/caught status, and managing trainer parties using MySQL.
 
-  //generate_kanto.py
-I realized that copying all of the different data attributes for every single Pokemon was going to take forever, so I had chat write a python script that would just automatically query PokéAPI. It requests information for Pokemon #001 - #151. It includes names, descriptions, types, height, weight, sprites, abilities, and learnable moves.
-  - generate_kanto.py creates a newSQL file called seed_kanto_151.sql
- 
-  //seed_kanto_151.sql
-this is the full SQL dataset generated from the python script.
-  - This file will be used to populate all of the tables.
-  - Currently loads all 151 Pokemon and their types. Ability and Move data have been collected, but not loaded in yet because some of the database relationships might need to be corrected. 
-              //TODO//
-    -
+Requirements
 
-  //seed_prototype.sql (works with what we currently have)
-This is a simplified version of seed_kanto_151.sql. This one DOES NOT contain any info about abilities and moves or their descriptions.
-This one is written to get a database up and running with what we currently have. It successfully tests and loads all 151 Pokemon.
+JDK 17 // MySQL 8.0.16 or newer // The included JDBC driver in lib
 
+Setup
 
-Instructions
-
-clone the repository
+Clone the repository:
 git clone https://github.com/jepache5/PokedexProject.git
-
-navigate to repository
 cd PokedexProject
 
-connect to mysql
+Open MySQL from the project directory:
 mysql -u root -p
 
-set up db and tables
+Create and populate a fresh database:
 SOURCE create_tables.sql;
+SOURCE seed_kanto_151.sql;
+EXIT;
 
-load prototype
-SOURCE seed_prototype.sql;
+Use the full seed above. Do not also load seed_prototype.sql or import the seed into an already populated database.
 
-verify
-USE PokeTracker;
-SELECT COUNT(*) FROM POKEDEX_ENTRY; --> should get 151
-SELECT Pokedex_Number, Species_Name FROM POKEDEX_ENTRY ORDER BY Pokedex_Number; --> prints all 151
+Copy db.properties.example to db.properties. Enter your MySQL credentials:
+
+db.url=jdbc:mysql://localhost:3306/PokeTracker?characterEncoding=UTF-8
+db.user=your_username
+db.password=your_password
+
+Compile and Run
+
+Run these commands from the project directory.
+
+Compile:
+
+javac -cp "lib/*" *.java
+
+Run on macOS/Linux:
+
+java -cp ".:lib/*" Main
+
+Run on Windows:
+
+java -cp ".;lib/*" Main
+
+Usage
+
+Follow the numbered menus to search Pokémon, update seen/caught status, create a trainer, and manage a party.
+
+Mark a Pokémon as caught before adding it to a party. Parties support up to six Pokémon, each with up to four moves. Assign moves through the party management menu.
