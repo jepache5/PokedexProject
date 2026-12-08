@@ -48,6 +48,7 @@ public class Main {
                         if (pokemon != null) {
                             System.out.println("Pokédex #: " + pokemon.getNumber());
                             System.out.println("Name: " + pokemon.getName());
+                            printDetails(pokemon);
                             displaySprites(pokemon);
                         } else {
                             System.out.println("Pokémon not found.");
@@ -69,6 +70,7 @@ public class Main {
                         if (pokemon != null) {
                             System.out.println("Pokédex #: " + pokemon.getNumber());
                             System.out.println("Name: " + pokemon.getName());
+                            printDetails(pokemon);
                             displaySprites(pokemon);
                         }
                         else {
@@ -1015,6 +1017,41 @@ public class Main {
                 .filter(value -> !value.isEmpty())
                 .distinct()
                 .toList();
+    }
+
+    //prints the rest of the pokedex entry
+    public static void printDetails(PokedexEntry pokemon) throws SQLException
+    {
+        PokedexDAO pokedex = new PokedexDAO();
+
+        System.out.println("Types: " + String.join(", ", pokemon.getTypes()));
+        System.out.println("Description: " + pokemon.getDescription());
+        System.out.println("Height: " + pokemon.getHeight());
+        System.out.println("Weight: " + pokemon.getWeight());
+        System.out.println("Seen: " + pokemon.isSeen());
+        System.out.println("Caught: " + pokemon.isCaught());
+
+        String abilities = "";
+        for (Ability ability : pokedex.getPossibleAbilities(pokemon.getNumber()))
+        {
+            if (!abilities.isEmpty())
+            {
+                abilities += ", ";
+            }
+            abilities += ability.getName();
+        }
+        System.out.println("Possible Abilities: " + abilities);
+
+        String moves = "";
+        for (Move move : pokedex.getPossibleMoves(pokemon.getNumber()))
+        {
+            if (!moves.isEmpty())
+            {
+                moves += ", ";
+            }
+            moves += move.getName();
+        }
+        System.out.println("Learnable Moves: " + moves);
     }
 
     public static void displaySprites(PokedexEntry pokemon) {
