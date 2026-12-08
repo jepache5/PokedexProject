@@ -257,14 +257,46 @@ public class Main {
 
                     break;
 
-                case 2:
-                    System.out.print("Enter Trainer ID: ");
-                    int addTrainerId = input.nextInt();
+                                case 2:
+                    input.nextLine();
 
-                    System.out.print("Enter Pokédex number: ");
-                    int pokedexNumber = input.nextInt();
+                    int addTrainerId;
 
-                    input.nextLine(); // Clear leftover newline
+                    while (true) {
+                        System.out.print("Enter Trainer ID: ");
+
+                        try {
+                            addTrainerId =
+                                    Integer.parseInt(input.nextLine().trim());
+
+                            if (addTrainerId > 0) {
+                                break;
+                            }
+                        } catch (NumberFormatException e) {
+                            // Print the message below and ask again.
+                        }
+
+                        System.out.println("Enter a positive whole number.");
+                    }
+
+                    int pokedexNumber;
+
+                    while (true) {
+                        System.out.print("Enter Pokédex number (1-151): ");
+
+                        try {
+                            pokedexNumber =
+                                    Integer.parseInt(input.nextLine().trim());
+
+                            if (pokedexNumber >= 1 && pokedexNumber <= 151) {
+                                break;
+                            }
+                        } catch (NumberFormatException e) {
+                            // Print the message below and ask again.
+                        }
+
+                        System.out.println("Enter a whole number from 1 to 151.");
+                    }
 
                     TrainerDAO trainerDAO = new TrainerDAO();
                     PokedexDAO pokedexDAO = new PokedexDAO();
@@ -272,7 +304,8 @@ public class Main {
 
                     try {
                         Trainer trainer = trainerDAO.getTrainer(addTrainerId);
-                        PokedexEntry entry = pokedexDAO.findByNumber(pokedexNumber);
+                        PokedexEntry entry =
+                                pokedexDAO.findByNumber(pokedexNumber);
 
                         if (trainer == null) {
                             System.out.println("Trainer not found.");
@@ -284,37 +317,98 @@ public class Main {
                             break;
                         }
 
-                        System.out.print("Enter nickname: ");
-                        String nickname = input.nextLine();
-
-                        if (nickname.isBlank()) {
-                            nickname = entry.getName();
+                        if (!entry.isCaught()) {
+                            System.out.println(
+                                    "Mark this Pokémon as caught before "
+                                    + "adding it to a party.");
+                            break;
                         }
-
-                        System.out.print("Is the Pokémon shiny? (y/n): ");
-                        boolean isShiny = input.nextLine().equalsIgnoreCase("y");
 
                         List<Ability> abilities =
                                 pokedexDAO.getPossibleAbilities(pokedexNumber);
 
-                        if (abilities.isEmpty()) {
-                            System.out.println("No available abilities.");
+                        List<Move> availableMoves =
+                                new java.util.ArrayList<>(
+                                        pokedexDAO.getPossibleMoves(
+                                                pokedexNumber));
+
+                        if (abilities.isEmpty() || availableMoves.isEmpty()) {
+                            System.out.println(
+                                    "This Pokémon needs configured abilities "
+                                    + "and moves. Make sure the full seed "
+                                    + "data is loaded.");
                             break;
+                        }
+
+                        String nickname;
+
+                        while (true) {
+                            System.out.print(
+                                    "Enter nickname (blank uses species name): ");
+
+                            nickname = input.nextLine().trim();
+
+                            if (nickname.isBlank()) {
+                                nickname = entry.getName();
+                            }
+
+                            if (nickname.codePointCount(
+                                    0, nickname.length()) <= 16) {
+                                break;
+                            }
+
+                            System.out.println(
+                                    "The nickname must be 16 characters or fewer.");
+                        }
+
+                        boolean isShiny;
+
+                        while (true) {
+                            System.out.print("Is the Pokémon shiny? (y/n): ");
+                            String shinyChoice = input.nextLine().trim();
+
+                            if (shinyChoice.equalsIgnoreCase("y")) {
+                                isShiny = true;
+                                break;
+                            }
+
+                            if (shinyChoice.equalsIgnoreCase("n")) {
+                                isShiny = false;
+                                break;
+                            }
+
+                            System.out.println("Enter y or n.");
                         }
 
                         System.out.println("Available Abilities:");
 
                         for (int i = 0; i < abilities.size(); i++) {
-                            System.out.println((i + 1) + ". "
+                            System.out.println(
+                                    (i + 1) + ". "
                                     + abilities.get(i).getName());
                         }
 
-                        System.out.print("Select an ability: ");
-                        int abilityChoice = input.nextInt();
+                        int abilityChoice;
 
-                        if (abilityChoice < 1 || abilityChoice > abilities.size()) {
-                            System.out.println("Invalid ability selection.");
-                            break;
+                        while (true) {
+                            System.out.print("Select an ability: ");
+
+                            try {
+                                abilityChoice =
+                                        Integer.parseInt(
+                                                input.nextLine().trim());
+
+                                if (abilityChoice >= 1
+                                        && abilityChoice <= abilities.size()) {
+                                    break;
+                                }
+                            } catch (NumberFormatException e) {
+                                // Print the message below and ask again.
+                            }
+
+                            System.out.println(
+                                    "Enter a number from 1 to "
+                                    + abilities.size() + ".");
                         }
 
                         PartyPokemon pokemon = new PartyPokemon();
@@ -325,12 +419,84 @@ public class Main {
                         pokemon.setSelectedAbilityName(
                                 abilities.get(abilityChoice - 1).getName());
 
+                        int maxMoves = Math.min(4, availableMoves.size());
+                        int moveCount;
+
+                        while (true) {
+                            System.out.print(
+                                    "How many moves should this Pokémon know? "
+                                    + "(1-" + maxMoves + "): ");
+
+                            try {
+                                moveCount =
+                                        Integer.parseInt(
+                                                input.nextLine().trim());
+
+                                if (moveCount >= 1 && moveCount <= maxMoves) {
+                                    break;
+                                }
+                            } catch (NumberFormatException e) {
+                                // Print the message below and ask again.
+                            }
+
+                            System.out.println(
+                                    "Enter a number from 1 to " + maxMoves + ".");
+                        }
+
+                        for (int slot = 1; slot <= moveCount; slot++) {
+                            System.out.println("\nAvailable Moves:");
+
+                            for (int i = 0; i < availableMoves.size(); i++) {
+                                System.out.println(
+                                        (i + 1) + ". "
+                                        + availableMoves.get(i).getName());
+                            }
+
+                            int moveChoice;
+
+                            while (true) {
+                                System.out.print(
+                                        "Select a move for slot " + slot + ": ");
+
+                                try {
+                                    moveChoice =
+                                            Integer.parseInt(
+                                                    input.nextLine().trim());
+
+                                    if (moveChoice >= 1
+                                            && moveChoice
+                                                    <= availableMoves.size()) {
+                                        break;
+                                    }
+                                } catch (NumberFormatException e) {
+                                    // Print the message below and ask again.
+                                }
+
+                                System.out.println(
+                                        "Enter a number from 1 to "
+                                        + availableMoves.size() + ".");
+                            }
+
+                            // Remove the choice to prevent duplicate moves.
+                            Move selectedMove =
+                                    availableMoves.remove(moveChoice - 1);
+
+                            pokemon.setMove(slot, selectedMove);
+                        }
+
+                        // Save the Pokémon and its selected moves together.
                         addPartyDao.addPartyMember(trainer, pokemon);
 
-                        System.out.println(nickname + " added to party successfully!");
+                        System.out.println(
+                                nickname + " added to party successfully!");
 
                     } catch (SQLException e) {
-                        System.out.println("Database error: " + e.getMessage());
+                        System.out.println(
+                                "Database error: " + e.getMessage());
+
+                    } catch (java.util.NoSuchElementException e) {
+                        System.out.println("Input closed. Exiting.");
+                        System.exit(0);
                     }
 
                     break;
@@ -903,6 +1069,7 @@ private static JLabel createSpriteLabel(String title, byte[] spriteBytes) {
 
     return label;
 }
+
 
 }
 
