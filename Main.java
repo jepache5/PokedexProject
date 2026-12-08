@@ -7,6 +7,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.IOException;
 
+import java.awt.GraphicsEnvironment;
+import java.awt.GridLayout;
+import java.io.ByteArrayInputStream;
+import javax.imageio.ImageIO;
+import javax.swing.ImageIcon;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+
 public class Main {
     public static void main(String[] args) {
         int choice = 0;
@@ -38,6 +48,7 @@ public class Main {
                         if (pokemon != null) {
                             System.out.println("Pokédex #: " + pokemon.getNumber());
                             System.out.println("Name: " + pokemon.getName());
+                            displaySprites(pokemon);
                         } else {
                             System.out.println("Pokémon not found.");
                         }
@@ -58,6 +69,7 @@ public class Main {
                         if (pokemon != null) {
                             System.out.println("Pokédex #: " + pokemon.getNumber());
                             System.out.println("Name: " + pokemon.getName());
+                            displaySprites(pokemon);
                         }
                         else {
                             System.out.println("Pokémon not found.");
@@ -839,4 +851,58 @@ public class Main {
                 .toList();
     }
 
+    public static void displaySprites(PokedexEntry pokemon) {
+    if (GraphicsEnvironment.isHeadless()) {
+        System.out.println(
+                "Displaying sprites requires a graphical desktop.");
+        return;
+    }
+
+    SwingUtilities.invokeLater(() -> {
+        JFrame window = new JFrame(pokemon.getName() + " — Sprites");
+
+        // Closing this window will not close the application.
+        window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        window.setLayout(new GridLayout(1, 2));
+
+        window.add(createSpriteLabel(
+                "Normal", pokemon.getNormalSprite()));
+
+        window.add(createSpriteLabel(
+                "Shiny", pokemon.getShinySprite()));
+
+        window.setSize(400, 250);
+        window.setLocationRelativeTo(null);
+        window.setVisible(true);
+    });
 }
+
+private static JLabel createSpriteLabel(String title, byte[] spriteBytes) {
+    JLabel label = new JLabel(title, SwingConstants.CENTER);
+
+    // Position the label underneath the image.
+    label.setHorizontalTextPosition(SwingConstants.CENTER);
+    label.setVerticalTextPosition(SwingConstants.BOTTOM);
+
+    if (spriteBytes == null || spriteBytes.length == 0) {
+        label.setText(title + ": sprite unavailable");
+        return label;
+    }
+
+    try {
+        var image = ImageIO.read(new ByteArrayInputStream(spriteBytes));
+
+        if (image == null) {
+            label.setText(title + ": invalid image");
+        } else {
+            label.setIcon(new ImageIcon(image));
+        }
+    } catch (java.io.IOException e) {
+        label.setText(title + ": could not load image");
+    }
+
+    return label;
+}
+
+}
+
