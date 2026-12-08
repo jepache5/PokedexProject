@@ -127,7 +127,10 @@ public class PokedexDAO {
     }
 
     public void markCaught(int number) throws SQLException {
-        String sql = "UPDATE POKEDEX_ENTRY SET Is_Caught = TRUE WHERE Pokedex_Number = ?";
+        String sql =
+        "UPDATE POKEDEX_ENTRY "
+      + "SET Is_Seen = TRUE, Is_Caught = TRUE "
+      + "WHERE Pokedex_Number = ?";
         try (Connection conn = DatabaseConnection.getConnection();
             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, number);
