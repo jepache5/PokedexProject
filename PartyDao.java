@@ -11,6 +11,19 @@ public class PartyDao {
 
     // Adds the pokemon to the first open team slot in the trainer's party along with its moves.
     public void addPartyMember(Trainer trainer, PartyPokemon pokemon) throws SQLException {
+        // Require at least one move before starting the transaction.
+    int moveCount = 0;
+
+    for (int slot = 1; slot <= 4; slot++) {
+        if (pokemon.getMove(slot) != null) {
+            moveCount++;
+        }
+    }
+
+    if (moveCount == 0) {
+        throw new SQLException(
+                "A party Pokémon must know at least one move.");
+    }
         DatabaseConnection.inTransaction(conn -> {
             lockTrainer(conn, trainer.getId());
             checkCaught(conn, pokemon.getPokedexNumber());
