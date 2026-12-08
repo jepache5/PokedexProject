@@ -2,6 +2,10 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Scanner;
+import java.util.Arrays;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.IOException;
 
 public class Main {
     public static void main(String[] args) {
@@ -14,7 +18,7 @@ public class Main {
             System.out.println("Database connection failed: " + e.getMessage());
         }
 
-        while (choice != 8) {
+        while (choice != 10) {
             System.out.println("========== KANTODEX ==========");
             displayMenu();
 
@@ -141,6 +145,30 @@ public class Main {
                     manageParty(input);
                     break;
                 case 8:
+                    System.out.print("Enter Pokémon number to mark as uncaught: ");
+                    number = input.nextInt();
+
+                    pokedex = new PokedexDAO();
+
+                    try {
+                        PokedexEntry pokemon = pokedex.findByNumber(number);
+
+                        if (pokemon != null) {
+                            pokedex.markUncaught(number);
+                            System.out.println(pokemon.getName() + " marked as uncaught!");
+                        } else {
+                            System.out.println("Pokémon not found.");
+                        }
+
+                    } catch (SQLException e) {
+                        System.out.println("Database error: " + e.getMessage());
+                    }
+
+                    break;
+                case 9:
+                    manageAdmin(input);
+                    break;
+                case 10:
                     System.out.println("Exiting KantoDex...");
                     break;
                 default:
@@ -149,7 +177,7 @@ public class Main {
         }
         input.close();
     }
-    
+
     public static void displayMenu() {
         System.out.println("1. Search Pokémon by Number");
         System.out.println("2. Search Pokémon by Name");
@@ -158,7 +186,9 @@ public class Main {
         System.out.println("5. Create Trainer");
         System.out.println("6. View Trainer");
         System.out.println("7. Manage Pokémon Party");
-        System.out.println("8. Exit");
+        System.out.println("8. Mark Pokémon as Uncaught");
+        System.out.println("9. Admin Management");
+        System.out.println("10. Exit");
     }
 
     public static void displayPartyMenu() {
@@ -167,13 +197,23 @@ public class Main {
         System.out.println("2. Add Pokémon to Party");
         System.out.println("3. Change Pokémon Ability");
         System.out.println("4. Manage Pokémon Moves");
-        System.out.println("5. Return to Main Menu");
+        System.out.println("5. Edit Party Pokémon");
+        System.out.println("6. Remove Pokémon from Party");
+        System.out.println("7. Return to Main Menu");
+    }
+
+    public static void displayAdminMenu() {
+        System.out.println("===== ADMIN MANAGEMENT =====");
+        System.out.println("1. Add Pokémon Entry");
+        System.out.println("2. Edit Pokémon Entry");
+        System.out.println("3. Delete Pokémon Entry");
+        System.out.println("4. Return to Main Menu");
     }
 
     public static void manageParty(Scanner input) {
         int partyChoice = 0;
 
-        while (partyChoice != 5) {
+        while (partyChoice != 7) {
             displayPartyMenu();
 
             System.out.print("Enter your choice: ");
@@ -478,12 +518,325 @@ public class Main {
 
                     break;
                 case 5:
-                    System.out.println("Returning to main menu...");
+                    System.out.print("Enter Trainer ID: ");
+                    int editTrainerId = input.nextInt();
+
+                    PartyDao editPartyDao = new PartyDao();
+
+                    try {
+                        List<PartyPokemon> party =
+                                editPartyDao.getParty(editTrainerId);
+
+                        if (party.isEmpty()) {
+                            System.out.println("No Pokémon currently in this trainer's party.");
+                            break;
+                        }
+
+                        for (PartyPokemon pokemon : party) {
+                            System.out.println("Team Slot: " + pokemon.getTeamSlot());
+                            System.out.println("Nickname: " + pokemon.getNickname());
+                            System.out.println("Shiny: " + pokemon.getIsShiny());
+                            System.out.println("--------------------");
+                        }
+
+                        System.out.print("Select a team slot: ");
+                        int selectedSlot = input.nextInt();
+
+                        PartyPokemon selectedPokemon = null;
+
+                        for (PartyPokemon pokemon : party) {
+                            if (pokemon.getTeamSlot() == selectedSlot) {
+                                selectedPokemon = pokemon;
+                                break;
+                            }
+                        }
+
+                        if (selectedPokemon == null) {
+                            System.out.println("Invalid team slot.");
+                            break;
+                        }
+
+                        input.nextLine();
+
+                        System.out.print("Enter new nickname: ");
+                        String nickname = input.nextLine();
+
+                        if (nickname.isBlank()) {
+                            nickname = selectedPokemon.getNickname();
+                        }
+
+                        System.out.print("Is the Pokémon shiny? (y/n): ");
+                        String shinyChoice = input.nextLine();
+
+                        if (!shinyChoice.equalsIgnoreCase("y")
+                                && !shinyChoice.equalsIgnoreCase("n")) {
+                            System.out.println("Invalid shiny status.");
+                            break;
+                        }
+
+                        boolean isShiny = shinyChoice.equalsIgnoreCase("y");
+
+                        System.out.print("Enter new team slot (1-6): ");
+                        int newSlot = input.nextInt();
+
+                        if (newSlot < 1 || newSlot > 6) {
+                            System.out.println("Invalid team slot.");
+                            break;
+                        }
+
+                        boolean slotTaken = false;
+
+                        for (PartyPokemon pokemon : party) {
+                            if (pokemon != selectedPokemon
+                                    && pokemon.getTeamSlot() == newSlot) {
+                                slotTaken = true;
+                                break;
+                            }
+                        }
+
+                        if (slotTaken) {
+                            System.out.println("That team slot is already occupied.");
+                            break;
+                        }
+
+                        selectedPokemon.setNickname(nickname);
+                        selectedPokemon.setIsShiny(isShiny);
+                        selectedPokemon.setTeamSlot(newSlot);
+
+                        editPartyDao.updatePartyMember(selectedPokemon);
+
+                        System.out.println("Party Pokémon updated successfully!");
+
+                    } catch (SQLException e) {
+                        System.out.println("Database error: " + e.getMessage());
+                    }
+
                     break;
 
+                case 6:
+                    System.out.print("Enter Trainer ID: ");
+                    int removeTrainerId = input.nextInt();
+
+                    PartyDao removePartyDao = new PartyDao();
+
+                    try {
+                        List<PartyPokemon> party =
+                                removePartyDao.getParty(removeTrainerId);
+
+                        if (party.isEmpty()) {
+                            System.out.println("No Pokémon currently in this trainer's party.");
+                            break;
+                        }
+
+                        for (PartyPokemon pokemon : party) {
+                            System.out.println("Team Slot: " + pokemon.getTeamSlot());
+                            System.out.println("Nickname: " + pokemon.getNickname());
+                            System.out.println("--------------------");
+                        }
+
+                        System.out.print("Select a team slot to remove: ");
+                        int selectedSlot = input.nextInt();
+
+                        PartyPokemon selectedPokemon = null;
+
+                        for (PartyPokemon pokemon : party) {
+                            if (pokemon.getTeamSlot() == selectedSlot) {
+                                selectedPokemon = pokemon;
+                                break;
+                            }
+                        }
+
+                        if (selectedPokemon == null) {
+                            System.out.println("Invalid team slot.");
+                            break;
+                        }
+
+                        System.out.print("Remove "
+                                + selectedPokemon.getNickname() + "? (y/n): ");
+
+                        String confirmation = input.next();
+
+                        if (confirmation.equalsIgnoreCase("y")) {
+                            removePartyDao.removePartyMember(selectedPokemon);
+
+                            System.out.println("Pokémon removed from party successfully!");
+                        } else {
+                            System.out.println("Removal cancelled.");
+                        }
+
+                    } catch (SQLException e) {
+                        System.out.println("Database error: " + e.getMessage());
+                    }
+
+                    break;
+                case 7:
+                    System.out.println("Returning to main menu...");
+                    break;
                 default:
                     System.out.println("Invalid option. Please try again.");
             }
         }
     }
+
+    public static void manageAdmin(Scanner input) {
+        int adminChoice = 0;
+
+        while (adminChoice != 4) {
+            displayAdminMenu();
+
+            System.out.print("Enter your choice: ");
+            adminChoice = input.nextInt();
+
+            switch (adminChoice) {
+                case 1:
+                    PokedexDAO adminDao = new PokedexDAO();
+
+                    try {
+                        PokedexEntry entry = new PokedexEntry();
+
+                        System.out.print("Enter Pokédex number: ");
+                        entry.setNumber(input.nextInt());
+
+                        input.nextLine();
+
+                        System.out.print("Enter Pokémon name: ");
+                        entry.setName(input.nextLine());
+
+                        System.out.print("Enter description: ");
+                        entry.setDescription(input.nextLine());
+
+                        System.out.print("Enter height: ");
+                        entry.setHeight(input.nextLine());
+
+                        System.out.print("Enter weight: ");
+                        entry.setWeight(input.nextInt());
+
+                        input.nextLine();
+
+                        System.out.print("Enter types (comma separated): ");
+                        entry.setTypes(parseList(input.nextLine()));
+
+                        System.out.print("Enter abilities (comma separated): ");
+                        List<String> abilities = parseList(input.nextLine());
+
+                        System.out.print("Enter moves (comma separated): ");
+                        List<String> moves = parseList(input.nextLine());
+
+                        System.out.print("Enter normal sprite path (optional): ");
+                        String normalPath = input.nextLine();
+
+                        System.out.print("Enter shiny sprite path (optional): ");
+                        String shinyPath = input.nextLine();
+
+                        entry.setNormalSprite(normalPath.isBlank()
+                                ? new byte[0]
+                                : Files.readAllBytes(Path.of(normalPath)));
+
+                        entry.setShinySprite(shinyPath.isBlank()
+                                ? new byte[0]
+                                : Files.readAllBytes(Path.of(shinyPath)));
+
+                        entry.setSeen(false);
+                        entry.setCaught(false);
+
+                        adminDao.addEntry(entry, abilities, moves);
+
+                        System.out.println("Pokémon entry added successfully!");
+
+                    } catch (SQLException | IOException e) {
+                        System.out.println("Error: " + e.getMessage());
+                    }
+
+                    break;
+                case 2:
+                    adminDao = new PokedexDAO();
+
+                    try {
+                        System.out.print("Enter Pokédex number to edit: ");
+                        int number = input.nextInt();
+
+                        PokedexEntry entry = adminDao.findByNumber(number);
+
+                        if (entry == null) {
+                            System.out.println("Pokémon not found.");
+                            break;
+                        }
+
+                        System.out.println("Current Name: " + entry.getName());
+                        System.out.println("Current Description: " + entry.getDescription());
+                        System.out.println("Current Height: " + entry.getHeight());
+                        System.out.println("Current Weight: " + entry.getWeight());
+
+                        input.nextLine();
+
+                        System.out.print("Enter new name: ");
+                        entry.setName(input.nextLine());
+
+                        System.out.print("Enter new description: ");
+                        entry.setDescription(input.nextLine());
+
+                        System.out.print("Enter new height: ");
+                        entry.setHeight(input.nextLine());
+
+                        System.out.print("Enter new weight: ");
+                        entry.setWeight(input.nextInt());
+
+                        adminDao.updateEntry(entry);
+
+                        System.out.println("Pokémon entry updated successfully!");
+
+                    } catch (SQLException e) {
+                        System.out.println("Database error: " + e.getMessage());
+                    }
+
+                    break;
+                case 3:
+                    adminDao = new PokedexDAO();
+
+                    try {
+                        System.out.print("Enter Pokédex number to delete: ");
+                        int number = input.nextInt();
+
+                        PokedexEntry entry = adminDao.findByNumber(number);
+
+                        if (entry == null) {
+                            System.out.println("Pokémon not found.");
+                            break;
+                        }
+
+                        System.out.print("Delete " + entry.getName()
+                                + "? (y/n): ");
+
+                        String confirmation = input.next();
+
+                        if (confirmation.equalsIgnoreCase("y")) {
+                            adminDao.deleteEntry(number);
+
+                            System.out.println("Pokémon entry deleted successfully!");
+                        } else {
+                            System.out.println("Deletion cancelled.");
+                        }
+
+                    } catch (SQLException e) {
+                        System.out.println("Database error: " + e.getMessage());
+                    }
+
+                    break;
+                case 4:
+                    System.out.println("Returning to main menu...");
+                    break;
+                default:
+                    System.out.println("Invalid option. Please try again.");
+            }
+        }
+    }
+
+    public static List<String> parseList(String text) {
+        return Arrays.stream(text.split(","))
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .distinct()
+                .toList();
+    }
+
 }
